@@ -12,7 +12,7 @@ POS_SCALE = 25.0 #NORMALIZATION OF POSITIONS FOR EASIER LEARNING
 MAP_SIZE_M = 120   # 120m x 120m cost map (±60m γυρω απο το ego)
 
 # ---  Ιστορικό του Δικού μας Οχήματος ---
-def get_ego_history(nusc, current_sample, ego_translation, inverse_quat, frames_back=4):
+def get_ego_history(nusc, current_sample, center_translation, inverse_quat, frames_back=4):
     trajectory = []
     curr_sample_token = current_sample['token']
     
@@ -29,7 +29,7 @@ def get_ego_history(nusc, current_sample, ego_translation, inverse_quat, frames_
          # Ego-Centric Μετασχηματισμός (ΕΝΑ κοινό frame, κεντραρισμένο στο ego)
 
         global_pos = np.array(ego_pose['translation'])
-        shifted = global_pos - ego_translation
+        shifted = global_pos - center_translation
         local_pos = inverse_quat.rotate(shifted)
         
         trajectory.append([local_pos[0], local_pos[1]])
@@ -42,7 +42,7 @@ def get_ego_history(nusc, current_sample, ego_translation, inverse_quat, frames_
 
 
 # ---  mellon του Δικού μας Οχήματος ---
-def get_ego_future(nusc, current_sample, ego_translation, inverse_quat, frames_forward=12):
+def get_ego_future(nusc, current_sample, center_translation, inverse_quat, frames_forward=12):
     trajectory = []
     mask = []
     curr_sample_token = current_sample['next']
@@ -58,7 +58,7 @@ def get_ego_future(nusc, current_sample, ego_translation, inverse_quat, frames_f
         ego_pose = nusc.get('ego_pose', lidar_data['ego_pose_token'])
         
         global_pos = np.array(ego_pose['translation'])
-        shifted = global_pos - ego_translation
+        shifted = global_pos - center_translation
         local_pos = inverse_quat.rotate(shifted)
         
         trajectory.append([local_pos[0], local_pos[1]])
@@ -86,7 +86,7 @@ def split_by_scene(dataset, train_frac=0.70, val_frac=0.15, seed=0, shuffle=True
     return train, val, test
 
 # --- history of other vehicles ---
-def get_target_history(nusc, ann_token, ego_translation, inverse_quat, frames_back=4):
+def get_target_history(nusc, ann_token, center_translation, inverse_quat, frames_back=4):
     trajectory = []
     curr_ann_token = ann_token
     mask = []
@@ -99,7 +99,7 @@ def get_target_history(nusc, ann_token, ego_translation, inverse_quat, frames_ba
         ann = nusc.get('sample_annotation', curr_ann_token)
         
         global_pos = np.array(ann['translation'])
-        shifted = global_pos - ego_translation
+        shifted = global_pos - center_translation
         local_pos = inverse_quat.rotate(shifted)
         
         trajectory.append([local_pos[0], local_pos[1]])
@@ -110,7 +110,7 @@ def get_target_history(nusc, ann_token, ego_translation, inverse_quat, frames_ba
     return trajectory,mask
 
 #-- get target future  --
-def get_target_future(nusc, ann_token, ego_translation, inverse_quat, frames_forward=12):
+def get_target_future(nusc, ann_token, center_translation, inverse_quat, frames_forward=12):
     trajectory = []
     mask = []
     ann = nusc.get('sample_annotation',ann_token)
@@ -126,7 +126,7 @@ def get_target_future(nusc, ann_token, ego_translation, inverse_quat, frames_for
         ann = nusc.get('sample_annotation', curr_ann_token)
         
         global_pos = np.array(ann['translation'])
-        shifted = global_pos - ego_translation
+        shifted = global_pos - center_translation
         local_pos = inverse_quat.rotate(shifted)
         
         trajectory.append([local_pos[0], local_pos[1]])
