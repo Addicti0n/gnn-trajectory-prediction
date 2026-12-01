@@ -88,7 +88,7 @@ def offroad_penalty_weighted(means_xy, weights, mask, penalty_map, size_m):
 
 
 
-def get_drivable_mask(nusc, sample, size_m=120, canvas=200):     # 60 → 120
+def get_drivable_mask(nusc, sample, center_translation,center_rotation, size_m=120, canvas=200):     # 60 → 120
 
     #find loc (map name) of this sample
     scene = nusc.get('scene', sample['scene_token'])
@@ -98,11 +98,9 @@ def get_drivable_mask(nusc, sample, size_m=120, canvas=200):     # 60 → 120
     #load the map!
     nmap = get_map(location)                                     # ΝΕΟ (από την cache)
 
-    #find the location of our vehicle (global x,y) (using lidar because it has ego_pose)
-    lidar = nusc.get('sample_data',sample['data']['LIDAR_TOP'])
-    ego = nusc.get('ego_pose', lidar['ego_pose_token'])
-    x,y=ego['translation'][0],ego['translation'][1]
-    yaw = Quaternion(ego['rotation']).yaw_pitch_roll[0] #gwnia strofis radians
+
+    x,y=center_translation[0],center_translation[1]
+    yaw = Quaternion(center_rotation).yaw_pitch_roll[0]
     patch_angle = np.degrees(yaw) 
     mask = nmap.get_map_mask((x,y,size_m,size_m),patch_angle,['drivable_area'],canvas_size=(canvas,canvas))
     return mask[0]
@@ -112,5 +110,8 @@ if __name__ == '__main__':
     from nuscenes.nuscenes import NuScenes
     nusc = NuScenes(version='v1.0-mini', dataroot='data/raw', verbose=False)
     sample = nusc.get('sample', nusc.scene[0]['first_sample_token'])
-    m = get_drivable_mask(nusc, sample)
+    lidar = nusc.get('sample_data', sample['data']['LIDAR_TOP'])     
+    ego   = nusc.get('ego_pose', lidar['ego_pose_token'])            
+    m = get_drivable_mask(nusc, sample, ego['translation'], ego['rotation'])         
+ 
     print('mask shape:', m.shape, '| drivable %:', round(100*m.sum()/m.size))

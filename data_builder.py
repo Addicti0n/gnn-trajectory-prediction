@@ -205,8 +205,8 @@ def build_graph_from_sample(nusc,sample):
     hist_mask = torch.tensor(hist_mask_data, dtype=torch.float32) 
     hist_mask = hist_mask.unsqueeze(-1)                                 # [N, 5] → [N, 5, 1]
     node_features = torch.cat([node_features, hist_mask], dim=-1) 
-    future_features  = future_features  / POS_SCALE   
-    drivable = get_drivable_mask(nusc, sample, size_m=MAP_SIZE_M, canvas=200)   # 1=drivable
+    future_features  = future_features  / POS_SCALE  
+    drivable = get_drivable_mask(nusc, sample, ego_pose['translation'], ego_pose['rotation'], size_m=MAP_SIZE_M, canvas=200)
     penalty_map = torch.tensor(1.0 - drivable, dtype=torch.uint8)     #changed from float32 (because its 1 byte instead of 4)         # 1=OFF-road
     return node_features, future_features, future_mask, edge_index, penalty_map
 
