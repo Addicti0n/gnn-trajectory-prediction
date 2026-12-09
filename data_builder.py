@@ -261,8 +261,25 @@ def build_graph_for_target(nusc, helper, instance_token, sample_token):
 
 
 
-    return hist_mask_data, nodes_data , future_mask_data, future_data
+    node_features = torch.tensor(nodes_data, dtype=torch.float32)
+    num_nodes = node_features.shape[0]
 
+    #create the FUTUREE
+    future_features = torch.tensor(future_data,dtype=torch.float32)
+    future_mask = torch.tensor(future_mask_data,dtype=torch.float32)
+
+    
+    sources = [i for i in range(num_nodes) for j in range(num_nodes) if i != j]
+    targets = [j for i in range(num_nodes) for j in range(num_nodes) if i != j]
+    edge_index = torch.tensor([sources, targets], dtype=torch.long)
+    node_features = node_features / POS_SCALE
+    hist_mask = torch.tensor(hist_mask_data, dtype=torch.float32) 
+    hist_mask = hist_mask.unsqueeze(-1)                                 # [N, 5] → [N, 5, 1]
+    node_features = torch.cat([node_features, hist_mask], dim=-1) 
+    future_features  = future_features  / POS_SCALE  
+    drivable = get_drivable_mask(nusc, sample, target_ann['translation'], target_ann['rotation'], size_m=MAP_SIZE_M, canvas=200)
+    penalty_map = torch.tensor(1.0 - drivable, dtype=torch.uint8)     #changed from float32 (because its 1 byte instead of 4)         # 1=OFF-road
+    return node_features, future_features, future_mask, edge_index, penalty_map
 
 
 def build_dataset(nusc):
