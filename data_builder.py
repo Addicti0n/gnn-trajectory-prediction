@@ -235,9 +235,30 @@ def build_graph_for_target(nusc, helper, instance_token, sample_token):
     future_mask_data.append(target_mask)
     # get target history (node 0)
     target_traj,target_hmask  = get_target_history(nusc, target_ann['token'], center_translation, inverse_quat)
+    ego_traj,ego_hmask  = get_ego_history (nusc, sample , center_translation, inverse_quat)
     nodes_data.append(target_traj)
+    nodes_data.append(ego_traj)
 
     hist_mask_data.append(target_hmask)
+    hist_mask_data.append(ego_hmask)
+
+
+
+    #get history loc (nodes) of the other cars
+    for ann_token in sample['anns']:
+        ann = nusc.get('sample_annotation', ann_token)
+        if ann['instance_token'] == instance_token: continue
+        if 'vehicle' in ann['category_name'] or 'human' in ann['category_name']:                         
+            nb_global = np.array(ann['translation'])                 
+            shifted = nb_global - center_translation                
+            nb_local = inverse_quat.rotate(shifted)                   
+            
+            if abs(nb_local[0]) < 50 and abs(nb_local[1]) < 50: 
+                nb_traj,nb_hmask = get_target_history(nusc, ann_token, center_translation, inverse_quat)  
+                nodes_data.append(nb_traj)                             
+                hist_mask_data.append(nb_hmask)                      
+
+
 
 
     return hist_mask_data, nodes_data , future_mask_data, future_data
