@@ -1,15 +1,13 @@
 import torch
 from nuscenes.nuscenes import NuScenes
-from data_builder import build_dataset
+from nuscenes.prediction import PredictHelper
+from data_builder import build_split
 
-VERSION = 'v1.0-trainval'
+nusc   = NuScenes(version='v1.0-trainval', dataroot='data/raw', verbose=False)
+helper = PredictHelper(nusc)
 
-OUT='dataset_trainval.pt'
-
-print(f'Build {VERSION} est:20-40min....')
-
-nusc=NuScenes(version=VERSION,dataroot='data/raw',verbose=False)
-dataset = build_dataset(nusc)
-print(f'{len(dataset)} Graphs. Save -> {OUT}')
-torch.save(dataset,OUT)
-print('DONE!!!!')
+for split_name in ['train', 'train_val', 'val']:
+    graphs = build_split(nusc,helper,split_name)
+    out = f'dataset_{split_name}.pt'
+    torch.save(graphs, out)
+    print(f'{split_name}: {len(graphs)} graphs -> {out}')

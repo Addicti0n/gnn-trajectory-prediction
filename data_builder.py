@@ -5,6 +5,7 @@ from nuscenes.nuscenes import NuScenes
 from pyquaternion import Quaternion
 from map_utils import get_drivable_mask
 import random
+from nuscenes.eval.prediction.splits import get_prediction_challenge_split
 
 POS_SCALE = 25.0 #NORMALIZATION OF POSITIONS FOR EASIER LEARNING 
 #(IN EVALUATION REMEMBER TO MULTIPLY AGAIN WITH X25 IN ORDER TO HAVE THE ACTUAL METERS!)
@@ -300,6 +301,19 @@ def build_dataset(nusc):
             all_graphs.append(graph +(scene_idx,))
     
     return all_graphs
+
+
+
+
+def build_split(nusc, helper, split_name):
+    tokens = get_prediction_challenge_split(split_name, dataroot='data/raw')
+    graphs = []
+    for token in tokens:
+        instance_token, sample_token = token.split('_')          # θυμήσου: test_split.py
+        graph = build_graph_for_target(nusc, helper,  instance_token, sample_token)
+        graphs.append(graph + (token,))              # κολλάμε και το token στο τέλος
+    return graphs
+
 
 
 
