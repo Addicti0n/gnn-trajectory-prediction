@@ -14,10 +14,12 @@ MAP_SIZE_M = 120   # 120m x 120m cost map (±60m γυρω απο το ego)
 # ---  Ιστορικό του Δικού μας Οχήματος ---
 def get_ego_history(nusc, current_sample, center_translation, inverse_quat, frames_back=4):
     trajectory = []
+    trajectory_mask = []
     curr_sample_token = current_sample['token']
     
     for _ in range(frames_back + 1): # +1 για να πάρουμε και το τωρινό (t=0)
         if curr_sample_token == '':
+            trajectory_mask.append(0.0)
             # Αν δεν υπάρχει πιο πίσω (πχ ξεκίνησε τώρα η σκηνή), αντιγράφουμε την τελευταία γνωστή θέση
             trajectory.append(trajectory[-1] if len(trajectory) > 0 else [0.0, 0.0])
             continue
@@ -31,13 +33,15 @@ def get_ego_history(nusc, current_sample, center_translation, inverse_quat, fram
         global_pos = np.array(ego_pose['translation'])
         shifted = global_pos - center_translation
         local_pos = inverse_quat.rotate(shifted)
-        
+        trajectory_mask.append(1.0)
+
         trajectory.append([local_pos[0], local_pos[1]])
         curr_sample_token = sample['prev'] # Πάμε ένα καρέ πίσω!
         
     # Επειδή τα μαζέψαμε ανάποδα (t=0, t-1, t-2...), τα γυρνάμε στη σωστή σειρά
     trajectory.reverse() 
-    return trajectory
+    trajectory_mask.reverse() 
+    return trajectory, trajectory_mask
 
 
 
@@ -168,10 +172,10 @@ def build_graph_from_sample(nusc,sample):
     future_data.append(ego_fut)
     future_mask_data.append(ego_mask)
     # get our history (node 0)
-    ego_traj = get_ego_history(nusc, sample, ego_translation, inverse_quat)
+    ego_traj, ego_hmask = get_ego_history(nusc, sample, ego_translation, inverse_quat)
     nodes_data.append(ego_traj)
 
-    hist_mask_data.append([1.0, 1.0, 1.0, 1.0, 1.0])
+    hist_mask_data.append(ego_hmask)
 
     #get history loc (nodes) of the other cars
     for ann_token in sample['anns']:
@@ -209,6 +213,34 @@ def build_graph_from_sample(nusc,sample):
     drivable = get_drivable_mask(nusc, sample, ego_pose['translation'], ego_pose['rotation'], size_m=MAP_SIZE_M, canvas=200)
     penalty_map = torch.tensor(1.0 - drivable, dtype=torch.uint8)     #changed from float32 (because its 1 byte instead of 4)         # 1=OFF-road
     return node_features, future_features, future_mask, edge_index, penalty_map
+
+
+def build_graph_for_target(nusc, helper, instance_token, sample_token):
+    sample     = nusc.get('sample', sample_token)
+    target_ann = helper.get_sample_annotation(instance_token, sample_token)
+
+    center_translation = np.array(target_ann['translation'])      
+    inverse_quat       = Quaternion(target_ann['rotation']).inverse     
+
+
+    nodes_data = []
+    hist_mask_data = []
+    future_data=[]
+    future_mask_data=[]
+
+    
+
+    target_fut,target_mask = get_target_future(nusc,target_ann['token'],center_translation,inverse_quat)
+    future_data.append(target_fut)
+    future_mask_data.append(target_mask)
+    # get target history (node 0)
+    target_traj,target_hmask  = get_target_history(nusc, target_ann['token'], center_translation, inverse_quat)
+    nodes_data.append(target_traj)
+
+    hist_mask_data.append(target_hmask)
+
+
+    return hist_mask_data, nodes_data , future_mask_data, future_data
 
 
 
