@@ -7,10 +7,13 @@ MISS_THRESH = 2.0     # μετρα: miss αν ΚΑΝΕΝΑ mode δεν μενε�
 @torch.no_grad()
 def evaluate(model, dataset):
     model.eval()
-    all_ade, all_fde, all_off, all_isego, all_static, all_gt_off,all_maxd = [], [], [], [], [], [], []
+    all_ade, all_fde, all_off,  all_static, all_gt_off,all_maxd = [], [], [], [], [], []
 
     for node_features, future, mask, edges, penalty_map, _ in dataset:
         means, scales, weights, _ = model(node_features, edges)
+        means = means[0:1]
+        scales = scales[0:1]
+        weights = weights[0:1]
         K, T = means.shape[1], means.shape[2]
 
         # (2.3) ΙΔΙΟΣ παρονομαστης παντου: μονο οχηματα με ΠΛΗΡΕΣ μελλον
@@ -42,17 +45,12 @@ def evaluate(model, dataset):
         #OFF-ROAD OF GT
         all_gt_off.append(offroad_flags(gt_m,penalty_map,MAP_SIZE_M))
 
-        # (2.2) ποιος ειναι το ego -> κομβος 0
-        is_ego = torch.zeros(mask.shape[0], dtype=torch.bool)
-        is_ego[0] = True
-        all_isego.append(is_ego[full])                       # [M]
-
+   
 
     ade   = torch.cat(all_ade) * POS_SCALE      # -> μετρα
     fde   = torch.cat(all_fde) * POS_SCALE
     off   = torch.cat(all_off)                  # [total_M, K]
-    isego = torch.cat(all_isego)
-    noego = ~isego
+   
     static = torch.cat(all_static)
     gt_off = torch.cat(all_gt_off)
     maxd = torch.cat(all_maxd) * POS_SCALE            # → μέτρα
@@ -64,10 +62,7 @@ def evaluate(model, dataset):
         'minFDE':  fde.mean().item(),
         'MR':      (maxd > MISS_THRESH).float().mean().item(),    # (2.5)
         'offroad': off.mean().item(),
-        'minADE_noego':  ade[noego].mean().item(),               # (2.2)
-        'minFDE_noego':  fde[noego].mean().item(),
-        'MR_noego':      (maxd[noego] > MISS_THRESH).float().mean().item(),
-        'offroad_noego': off[noego].mean().item(),
+
 
                 # --- μόνο ΚΙΝΟΥΜΕΝΑ (οι «δύσκολες ερωτήσεις») ---
         'minADE_moving':  ade[moving].mean().item(),
