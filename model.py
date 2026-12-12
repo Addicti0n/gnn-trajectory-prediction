@@ -2,6 +2,8 @@ import torch.nn as nn
 from torch_geometric.nn import GATConv
 import torch.nn.functional as F
 import torch 
+
+NUM_MODES = 10 # K: nuScenes metrics use k = 1, 5, 10.
 ################### GRU ENCODER ################
 class GRUEncoder(nn.Module):
     def __init__(self, input_size=2, hidden_size=128,num_layers=1):
@@ -25,7 +27,7 @@ class GATInteractor(nn.Module):
 
 ################### LAPLACIAN MDN DECODER ################
 class LaplacianMDNDecoder(nn.Module):
-    def __init__(self,in_channels=128,num_modes=6,future_len=12,out_dim=2):
+    def __init__(self,in_channels=128,num_modes=NUM_MODES,future_len=12,out_dim=2):
         super().__init__()
         self.num_modes = num_modes
         self.future_len = future_len
@@ -60,14 +62,14 @@ class LaplacianMDNDecoder(nn.Module):
 
 ################### FULL MODEL ################
 class TrajectoryPredictor(nn.Module):
-    def __init__(self,hidden_size=128,num_modes=6,future_len=12):
+    def __init__(self,hidden_size=128,num_modes=NUM_MODES,future_len=12):
         super().__init__()
         self.encoder = GRUEncoder(input_size=3, hidden_size=hidden_size)
         self.interactor = GATInteractor(in_channels=hidden_size, out_channels=hidden_size)
         self.decoder = LaplacianMDNDecoder(in_channels=hidden_size, num_modes=num_modes, future_len=future_len)
 
     def forward(self,x,edge_index):
-        #x:[N,5,2], edge_index: [2,E]
+   
         emb = self.encoder(x)
         enriched = self.interactor(emb,edge_index)
         means,scales,weights,goals = self.decoder(enriched,x[:, -1,:2])
