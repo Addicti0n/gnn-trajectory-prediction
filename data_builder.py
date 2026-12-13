@@ -6,6 +6,8 @@ from pyquaternion import Quaternion
 from map_utils import get_drivable_mask
 import random
 from nuscenes.eval.prediction.splits import get_prediction_challenge_split
+from torch_geometric.data import Data
+
 
 POS_SCALE = 25.0 #NORMALIZATION OF POSITIONS FOR EASIER LEARNING 
 #(IN EVALUATION REMEMBER TO MULTIPLY AGAIN WITH X25 IN ORDER TO HAVE THE ACTUAL METERS!)
@@ -309,13 +311,22 @@ def build_split(nusc, helper, split_name):
     tokens = get_prediction_challenge_split(split_name, dataroot='data/raw')
     graphs = []
     for token in tokens:
-        instance_token, sample_token = token.split('_')          # θυμήσου: test_split.py
+        instance_token, sample_token = token.split('_')         
         graph = build_graph_for_target(nusc, helper,  instance_token, sample_token)
-        graphs.append(graph + (token,))              # κολλάμε και το token στο τέλος
+        graphs.append(graph + (token,))            
     return graphs
 
 
-
+def to_pyg(graph):
+    node_features, future, mask, edges, penalty_map, token = graph
+    return Data(
+        x           = node_features,             # [N, 5, 3]
+        edge_index  = edges,                      # [2, E]   
+        y           = future,                      # [1, 12, 2]
+        y_mask      = mask,                      # [1, 12]
+        penalty_map = penalty_map.unsqueeze(0),  # [200, 200] → [1, 200, 200]
+        token       = token,
+    )
 
 if __name__ == '__main__':
     current_dir = os.path.dirname(os.path.abspath(__file__))
