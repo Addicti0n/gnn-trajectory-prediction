@@ -3,7 +3,7 @@ import numpy as np
 import torch
 from nuscenes.nuscenes import NuScenes
 from pyquaternion import Quaternion
-from map_utils import get_drivable_mask
+from map_utils import get_drivable_mask, compute_sdf
 import random
 from nuscenes.eval.prediction.splits import get_prediction_challenge_split
 from torch_geometric.data import Data
@@ -317,8 +317,10 @@ def build_split(nusc, helper, split_name):
     return graphs
 
 
-def to_pyg(graph):
+def to_pyg(graph, meters_per_px, clip_m):
     node_features, future, mask, edges, penalty_map, token = graph
+    sdf = compute_sdf(penalty_map,meters_per_px,clip_m)
+    sdf_u8 = (sdf * 255).round().to(torch.uint8)
     return Data(
         x           = node_features,             # [N, 5, 3]
         edge_index  = edges,                      # [2, E]   
@@ -326,6 +328,7 @@ def to_pyg(graph):
         y_mask      = mask,                      # [1, 12]
         penalty_map = penalty_map.unsqueeze(0),  # [200, 200] → [1, 200, 200]
         token       = token,
+        sdf_map     = sdf_u8.unsqueeze(0),      #[1,200,200] uint8
     )
 
 if __name__ == '__main__':
