@@ -70,8 +70,8 @@ def offroad_penalty(points_xy,penalty_map,size_m):
 def offroad_penalty_weighted(means_xy, weights, mask, penalty_map, size_m):
     N, K, T, _ = means_xy.shape
     half = size_m / 2.0
-    grid = (means_xy / half).view(1, N*K*T, 1, 2)
-    inp = penalty_map.float().view(1, 1, *penalty_map.shape)
+    grid = (means_xy / half).view(N, K*T, 1, 2)
+    inp = penalty_map.float().unsqueeze(1)
 
     sampled = F.grid_sample(inp, grid, align_corners=False, padding_mode='border')
     sampled = sampled.view(N, K, T)

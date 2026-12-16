@@ -319,7 +319,7 @@ def build_split(nusc, helper, split_name):
 
 def to_pyg(graph, meters_per_px, clip_m):
     node_features, future, mask, edges, penalty_map, token = graph
-    sdf = compute_sdf(penalty_map,meters_per_px,clip_m)
+    sdf = compute_sdf(penalty_map, meters_per_px, clip_m)
     sdf_u8 = (sdf * 255).round().to(torch.uint8)
     return Data(
         x           = node_features,             # [N, 5, 3]

@@ -1,39 +1,49 @@
 import torch
-from data_builder import POS_SCALE, MAP_SIZE_M
+from data_builder import POS_SCALE, MAP_SIZE_M, to_pyg
 from model import TrajectoryPredictor
 from loss import laplacian_mdn_loss
 from evaluate import evaluate
-from map_utils import offroad_penalty_weighted, compute_cost_map
-import random
+from map_utils import offroad_penalty_weighted
+from torch_geometric.loader import DataLoader 
+
+
+EPOCHS = 40
+LAMBDA = 5.0  #0.0       # βαρος off-road penalty
+GOAL_W = 1.0        # βαρος goal auxiliary loss
+CLIP_M = 5.0 # SDF ceiling (meters)
+METERS_PER_PX = MAP_SIZE_M/200
+BATCH_SIZE = 64
 
 train_set = torch.load('dataset_train.pt', weights_only=False)
 val_set   = torch.load('dataset_train_val.pt', weights_only=False)
 test_set  = torch.load('dataset_val.pt', weights_only=False)
 print(f'Graphs: {len(train_set)}/{len(val_set)}/{len(test_set)}')
 
+train_data = [to_pyg(g, METERS_PER_PX, CLIP_M) for g in train_set]
+train_loader = DataLoader(train_data, batch_size=BATCH_SIZE, shuffle=True)
+
 model = TrajectoryPredictor()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-EPOCHS = 40
-LAMBDA = 5.0  #0.0       # βαρος off-road penalty
-GOAL_W = 1.0        # βαρος goal auxiliary loss
-CLIP_M = 5.0 # SDF ceiling (meters)
-METERS_PER_PX = MAP_SIZE_M/200
+
 
 
 for epoch in range(EPOCHS):
     model.train()
-    random.shuffle(train_set)
+   
     total_loss = 0.0
-
-    for node_features, future, mask, edges, penalty_map, _ in train_set:
+    for batch in train_loader:
         optimizer.zero_grad()
-        means, scales, weights, goals = model(node_features, edges)
-        means = means[0:1]
-        scales = scales[0:1]
-        weights = weights[0:1]
-        goals = goals[0:1]
+        means, scales, weights, goals = model(batch.x, batch.edge_index)
+        target_idx = batch.ptr[:-1]
+        means = means[target_idx]
+        scales = scales[target_idx]
+        weights = weights[target_idx]
+        goals = goals[target_idx]
+        future = batch.y     # [B, 12, 2]
+        mask   = batch.y_mask      # [B, 12]
         mdn = laplacian_mdn_loss(means, scales, weights, future, mask)   
-        cost_map = compute_cost_map(penalty_map,METERS_PER_PX,CLIP_M)
+       
+        cost_map = (batch.sdf_map.float() / 255 + batch.penalty_map.float()) / 2     # [B, 200, 200]
         offroad = offroad_penalty_weighted(means * POS_SCALE, weights ,mask, cost_map, MAP_SIZE_M)
         valid = mask[:, -1] == 1
         if valid.any():
@@ -50,7 +60,7 @@ for epoch in range(EPOCHS):
         optimizer.step()
         total_loss += loss.item()
 
-    avg = total_loss / len(train_set)
+    avg = total_loss / len(train_loader)
     r = evaluate(model, val_set)
 
 
