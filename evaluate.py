@@ -5,15 +5,19 @@ from map_utils import offroad_flags
 MISS_THRESH = 2.0     # μετρα: miss αν ΚΑΝΕΝΑ mode δεν μενει ολο μεσα στα 2m (max pointwise, επισημο nuScenes)
 
 @torch.no_grad()
-def evaluate(model, dataset):
+def evaluate(model, loader):
     model.eval()
     all_ade, all_fde, all_off,  all_static, all_gt_off,all_maxd = [], [], [], [], [], []
 
-    for node_features, future, mask, edges, penalty_map, _ in dataset:
-        means, scales, weights, _ = model(node_features, edges)
-        means = means[0:1]
-        scales = scales[0:1]
-        weights = weights[0:1]
+    for batch in loader:
+        means, scales, weights, _ = model(batch.x, batch.edge_index)
+        target_idx = batch.ptr[:-1]
+        means = means[target_idx]
+        scales = scales[target_idx]
+        weights = weights[target_idx]
+        future      = batch.y
+        mask        = batch.y_mask
+        penalty_map = batch.penalty_map
         K, T = means.shape[1], means.shape[2]
 
         # (2.3) ΙΔΙΟΣ παρονομαστης παντου: μονο οχηματα με ΠΛΗΡΕΣ μελλον
@@ -24,6 +28,7 @@ def evaluate(model, dataset):
         m  = means[full]                    # [M,K,T,2]
         gt = future[full].unsqueeze(1)      # [M,1,T,2]
         M  = m.shape[0]
+        maps = penalty_map[full]            # [M, 200, 200]
 
         dist = torch.norm(m - gt, dim=-1)                    # [M,K,T]
         all_ade.append(dist.mean(dim=2).min(dim=1).values)   # [M] best-of-K
@@ -33,9 +38,7 @@ def evaluate(model, dataset):
         best_worst = worst.min(dim=1).values  # [M]     καλύτερο mode
         all_maxd.append(best_worst)
 
-        # off-road στα ΙΔΙΑ οχηματα (συνεπης παρονομαστης)
-        trajs = m.reshape(-1, T, 2) * POS_SCALE              # [M*K,T,2]
-        all_off.append(offroad_flags(trajs, penalty_map, MAP_SIZE_M).view(M, K))
+        all_off.append(offroad_flags(m * POS_SCALE, maps, MAP_SIZE_M))
         #GT in meters
         gt_m= future[full] * POS_SCALE   #[M,12,2]
         #static vehicles (parked)
@@ -43,9 +46,7 @@ def evaluate(model, dataset):
         all_static.append(moved<1.0)
 
         #OFF-ROAD OF GT
-        all_gt_off.append(offroad_flags(gt_m,penalty_map,MAP_SIZE_M))
-
-   
+        all_gt_off.append(offroad_flags(gt_m.unsqueeze(1), maps, MAP_SIZE_M).squeeze(1))   # [M]
 
     ade   = torch.cat(all_ade) * POS_SCALE      # -> μετρα
     fde   = torch.cat(all_fde) * POS_SCALE

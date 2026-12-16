@@ -38,19 +38,21 @@ def compute_cost_map(mask, meters_per_px, clip_m):
 @torch.no_grad()
 def offroad_flags(trajs_xy, penalty_map, size_m, thresh=0.5):
     """
-    trajs_xy: [M, T, 2] τροχιες σε ego meters
-    Επιστρεφει: [M] με 1.0 αν η τροχια βγαινει εκτος δρομου εστω σε ΕΝΑ σημειο
+    trajs_xy:    [B, M, T, 2] τροχιές σε μέτρα (target frame)
+    penalty_map: [B, H, W] binary χάρτης (1 = εκτός δρόμου)
+    Επιστρέφει:  [B, M] με 1.0 αν η τροχιά βγαίνει εκτός δρόμου έστω σε ΕΝΑ σημείο
     """
-    M, T, _ = trajs_xy.shape
+    B, M, T, _ = trajs_xy.shape
     half = size_m / 2.0
-    grid = (trajs_xy / half).reshape(1, -1, 1, 2)
-    inp = penalty_map.float().view(1, 1, *penalty_map.shape)
+    grid = (trajs_xy / half).reshape(B, M*T, 1, 2)
+    inp = penalty_map.float().unsqueeze(1)
     sampled = F.grid_sample(inp, grid, mode='nearest',
                             align_corners=False, padding_mode='border')
-    sampled = sampled.view(M, T)                    # [M,T] τιμες 0/1 ανα σημειο
+    sampled = sampled.view(B, M, T)       # [B, M, T] τιμές 0/1 ανά σημείο
+              
 
-     #     ποιες τροχιες εχουν ΕΣΤΩ ΕΝΑ; -> .any(dim=1)
-    offroad_any = (sampled > thresh).any(dim=1)
+    # ποιες τροχιές έχουν ΕΣΤΩ ΕΝΑ σημείο εκτός δρόμου; → .any στον χρόνο (dim=2)
+    offroad_any = (sampled > thresh).any(dim=2) # [B, M]
 
     return offroad_any.float()
 

@@ -22,6 +22,11 @@ print(f'Graphs: {len(train_set)}/{len(val_set)}/{len(test_set)}')
 train_data = [to_pyg(g, METERS_PER_PX, CLIP_M) for g in train_set]
 train_loader = DataLoader(train_data, batch_size=BATCH_SIZE, shuffle=True)
 
+val_data    = [to_pyg(g, METERS_PER_PX, CLIP_M) for g in val_set]
+test_data   = [to_pyg(g, METERS_PER_PX, CLIP_M) for g in test_set]
+val_loader  = DataLoader(val_data, batch_size=BATCH_SIZE, shuffle=False)
+test_loader = DataLoader(test_data, batch_size=BATCH_SIZE, shuffle=False)
+
 model = TrajectoryPredictor()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
@@ -61,7 +66,7 @@ for epoch in range(EPOCHS):
         total_loss += loss.item()
 
     avg = total_loss / len(train_loader)
-    r = evaluate(model, val_set)
+    r = evaluate(model, val_loader)
 
 
 
@@ -71,7 +76,7 @@ for epoch in range(EPOCHS):
 # --- Τελικη αξιολογηση στο TEST (μια φορα!) ---
 torch.save(model.state_dict(), f'model_lambda{LAMBDA:g}.pth')
 
-r = evaluate(model, test_set)
+r = evaluate(model, test_loader)
 
 print(f"--- TEST (unbiased) --- ADE={r['minADE']:.2f}m | FDE={r['minFDE']:.2f}m | "
       f"MR={r['MR']*100:.1f}% | off-road={r['offroad']*100:.1f}%")
