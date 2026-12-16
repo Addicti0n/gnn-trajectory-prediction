@@ -14,6 +14,10 @@ CLIP_M = 5.0 # SDF ceiling (meters)
 METERS_PER_PX = MAP_SIZE_M/200
 BATCH_SIZE = 64
 
+DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+print(f'Device: {DEVICE}')
+
+
 train_set = torch.load('dataset_train.pt', weights_only=False)
 val_set   = torch.load('dataset_train_val.pt', weights_only=False)
 test_set  = torch.load('dataset_val.pt', weights_only=False)
@@ -27,7 +31,8 @@ test_data   = [to_pyg(g, METERS_PER_PX, CLIP_M) for g in test_set]
 val_loader  = DataLoader(val_data, batch_size=BATCH_SIZE, shuffle=False)
 test_loader = DataLoader(test_data, batch_size=BATCH_SIZE, shuffle=False)
 
-model = TrajectoryPredictor()
+model = TrajectoryPredictor().to(DEVICE)
+
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
 
@@ -37,6 +42,7 @@ for epoch in range(EPOCHS):
    
     total_loss = 0.0
     for batch in train_loader:
+        batch = batch.to(DEVICE)
         optimizer.zero_grad()
         means, scales, weights, goals = model(batch.x, batch.edge_index)
         target_idx = batch.ptr[:-1]

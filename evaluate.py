@@ -9,12 +9,14 @@ TOP_K = (1, 5, 10)    # επίσημα k του nuScenes prediction challenge
 @torch.no_grad()
 def evaluate(model, loader):
     model.eval()
+    device = next(model.parameters()).device      
     all_ade  = {k: [] for k in TOP_K}
     all_fde  = {k: [] for k in TOP_K}
     all_maxd = {k: [] for k in TOP_K}
     all_off, all_gt_off = [], []
 
     for batch in loader:
+        batch = batch.to(device)                                       
         means, scales, weights, _ = model(batch.x, batch.edge_index)
         target_idx = batch.ptr[:-1]
         means = means[target_idx]
