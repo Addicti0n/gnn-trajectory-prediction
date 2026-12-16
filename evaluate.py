@@ -3,11 +3,16 @@ from data_builder import POS_SCALE, MAP_SIZE_M
 from map_utils import offroad_flags
 
 MISS_THRESH = 2.0     # μετρα: miss αν ΚΑΝΕΝΑ mode δεν μενει ολο μεσα στα 2m (max pointwise, επισημο nuScenes)
+TOP_K = (1, 5, 10)    # επίσημα k του nuScenes prediction challenge
+
 
 @torch.no_grad()
 def evaluate(model, loader):
     model.eval()
-    all_ade, all_fde, all_off,  all_static, all_gt_off,all_maxd = [], [], [], [], [], []
+    all_ade  = {k: [] for k in TOP_K}
+    all_fde  = {k: [] for k in TOP_K}
+    all_maxd = {k: [] for k in TOP_K}
+    all_off, all_gt_off = [], []
 
     for batch in loader:
         means, scales, weights, _ = model(batch.x, batch.edge_index)
@@ -31,49 +36,37 @@ def evaluate(model, loader):
         maps = penalty_map[full]            # [M, 200, 200]
 
         dist = torch.norm(m - gt, dim=-1)                    # [M,K,T]
-        all_ade.append(dist.mean(dim=2).min(dim=1).values)   # [M] best-of-K
-        all_fde.append(dist[:, :, -1].min(dim=1).values)     # [M]
-        #original nuscenes MR rules (all spots of the mode must be <2 to be corret)
-        worst = dist.max(dim=2).values        # [M, K]  χειρότερο σημείο κάθε mode
-        best_worst = worst.min(dim=1).values  # [M]     καλύτερο mode
-        all_maxd.append(best_worst)
+
+        w     = weights[full]                               # [M, K]
+        order = w.argsort(dim=1, descending=True)           # [M, K] πιο πιθανό mode πρώτο
+        ade_sorted   = dist.mean(dim=2).gather(1, order)     # [M, K] ADE ανά mode, σε σειρά πιθανότητας
+        fde_sorted   = dist[:, :, -1].gather(1, order)        # [M, K] FDE ανά mode, ίδια σειρά
+        worst_sorted = dist.max(dim=2).values.gather(1, order)  # [M, K] χειρότερο σημείο ανά mode, ίδια σειρά
+ 
+        for k in TOP_K:
+            all_ade[k].append(ade_sorted[:, :k].min(dim=1).values)       
+            all_fde[k].append(fde_sorted[:, :k].min(dim=1).values)
+            all_maxd[k].append(worst_sorted[:, :k].min(dim=1).values)
+
 
         all_off.append(offroad_flags(m * POS_SCALE, maps, MAP_SIZE_M))
         #GT in meters
         gt_m= future[full] * POS_SCALE   #[M,12,2]
-        #static vehicles (parked)
-        moved= torch.norm(gt_m[:,-1] - gt_m[:,0],dim=-1) # [M]
-        all_static.append(moved<1.0)
+
 
         #OFF-ROAD OF GT
         all_gt_off.append(offroad_flags(gt_m.unsqueeze(1), maps, MAP_SIZE_M).squeeze(1))   # [M]
+    
+    
+    results = {}
+    for k in TOP_K:
+        ade  = torch.cat(all_ade[k])  * POS_SCALE      # [όλοι οι στόχοι] σε μέτρα
+        fde  = torch.cat(all_fde[k])      * POS_SCALE
+        maxd = torch.cat(all_maxd[k])      * POS_SCALE
+        results[f'minADE_{k}'] = ade.mean().item()
+        results[f'minFDE_{k}'] = fde.mean().item()
+        results[f'MR_{k}']     = (maxd > MISS_THRESH).float().mean().item()
 
-    ade   = torch.cat(all_ade) * POS_SCALE      # -> μετρα
-    fde   = torch.cat(all_fde) * POS_SCALE
-    off   = torch.cat(all_off)                  # [total_M, K]
-   
-    static = torch.cat(all_static)
-    gt_off = torch.cat(all_gt_off)
-    maxd = torch.cat(all_maxd) * POS_SCALE            # → μέτρα
-
-    moving = ~static
-
-    return {
-        'minADE':  ade.mean().item(),
-        'minFDE':  fde.mean().item(),
-        'MR':      (maxd > MISS_THRESH).float().mean().item(),    # (2.5)
-        'offroad': off.mean().item(),
-
-
-                # --- μόνο ΚΙΝΟΥΜΕΝΑ (οι «δύσκολες ερωτήσεις») ---
-        'minADE_moving':  ade[moving].mean().item(),
-        'minFDE_moving':  fde[moving].mean().item(),
-        'MR_moving':      (maxd[moving] > MISS_THRESH).float().mean().item(),
-        'offroad_moving': off[moving].mean().item(),
-        'MR_fde':  (fde > MISS_THRESH).float().mean().item(),    # παλιός ορισμός (μόνο τελικό σημείο)
-
-        # --- το «πάτωμα»: off-road της ΠΡΑΓΜΑΤΙΚΟΤΗΤΑΣ ---
-        'offroad_gt':        gt_off.mean().item(),
-        'offroad_gt_moving': gt_off[moving].mean().item(),
-
-    }
+    results['offroad']    = torch.cat(all_off).mean().item()       # % προβλεπόμενων τροχιών εκτός δρόμου
+    results['offroad_gt'] = torch.cat(all_gt_off).mean().item()                     # % ΠΡΑΓΜΑΤΙΚΩΝ τροχιών εκτός δρόμου («πάτωμα»)
+    return results

@@ -70,17 +70,18 @@ for epoch in range(EPOCHS):
 
 
 
-    print(f"epoch {epoch}: loss={avg:.2f} | ADE={r['minADE']:.2f}m | FDE={r['minFDE']:.2f}m | "
-          f"MR={r['MR']*100:.0f}% | off={r['offroad']*100:.0f}%")
+    print(f"epoch {epoch}: loss={avg:.2f} | ADE={r['minADE_5']:.2f}m | FDE={r['minFDE_5']:.2f}m | "
+          f"MR={r['MR_5']*100:.0f}% | off={r['offroad']*100:.0f}%")
 
 # --- Τελικη αξιολογηση στο TEST (μια φορα!) ---
 torch.save(model.state_dict(), f'model_lambda{LAMBDA:g}.pth')
 
 r = evaluate(model, test_loader)
 
-print(f"--- TEST (unbiased) --- ADE={r['minADE']:.2f}m | FDE={r['minFDE']:.2f}m | "
-      f"MR={r['MR']*100:.1f}% | off-road={r['offroad']*100:.1f}%")
+print("--- TEST (unbiased) ---")
+print(f"minADE  k1={r['minADE_1']:.2f}m  k5={r['minADE_5']:.2f}m  k10={r['minADE_10']:.2f}m")
+print(f"minFDE  k1={r['minFDE_1']:.2f}m  k5={r['minFDE_5']:.2f}m  k10={r['minFDE_10']:.2f}m")
 
+print(f"MR      k1={r['MR_1']*100:.1f}%  k5={r['MR_5']*100:.1f}%   k10={r['MR_10']*100:.1f}% ")
+print(f"off-road={r['offroad']*100:.1f}%")
 
-print(f"    (moving)           ADE={r['minADE_moving']:.2f}m | FDE={r['minFDE_moving']:.2f}m | "
-      f"MR={r['MR_moving']*100:.1f}% | off-road={r['offroad_moving']*100:.1f}%")
