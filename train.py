@@ -1,3 +1,4 @@
+import argparse
 import torch
 from data_builder import POS_SCALE, MAP_SIZE_M, to_pyg
 from model import TrajectoryPredictor
@@ -7,17 +8,20 @@ from map_utils import offroad_penalty_weighted
 from torch_geometric.loader import DataLoader
 
 
+parser = argparse.ArgumentParser()
+parser.add_argument('--lam', type=float, default=5.0)
+parser.add_argument('--cost_map', type=str, default='combo', choices=['sdf', 'binary', 'combo'])
+parser.add_argument('--seed', type=int, default=0)
+args = parser.parse_args()
+
 EPOCHS = 40
-LAMBDA = 5.0  #0.0       # βαρος off-road penalty
-GOAL_W = 1.0        # βαρος goal auxiliary loss
-CLIP_M = 5.0 # SDF ceiling (meters)
-COST_MAP = "combo"        # binary, sdf, combo (binary+sdf)
+LAMBDA = args.lam              # βαρος off-road penalty
+GOAL_W = 1.0                   # βαρος goal auxiliary loss
+CLIP_M = 5.0                   # SDF ceiling (meters)
+COST_MAP = args.cost_map       # binary, sdf, combo (binary+sdf)
 METERS_PER_PX = MAP_SIZE_M/200
 BATCH_SIZE = 64
-SEED = 0
-
-if COST_MAP not in ("combo", "binary", "sdf"):
-    raise ValueError(f"Unknown COST_MAP: {COST_MAP}")
+SEED = args.seed
 
 torch.manual_seed(SEED)
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
