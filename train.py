@@ -14,12 +14,17 @@ CLIP_M = 5.0 # SDF ceiling (meters)
 COST_MAP = "combo"        # binary, sdf, combo (binary+sdf)
 METERS_PER_PX = MAP_SIZE_M/200
 BATCH_SIZE = 64
+SEED = 0
 
 if COST_MAP not in ("combo", "binary", "sdf"):
     raise ValueError(f"Unknown COST_MAP: {COST_MAP}")
 
+torch.manual_seed(SEED)
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 print(f'Device: {DEVICE}')
+print(f'LAMBDA: {LAMBDA}')
+print(f'COST_MAP: {COST_MAP}')
+print(f'SEED: {SEED}')
 
 
 train_set = torch.load('dataset_train.pt', weights_only=False)
@@ -92,7 +97,7 @@ for epoch in range(EPOCHS):
           f"MR={r['MR_5']*100:.0f}% | off={r['offroad']*100:.0f}%")
 
 # --- Τελικη αξιολογηση στο TEST (μια φορα!) ---
-torch.save(model.state_dict(), f'model_lambda{LAMBDA:g}.pth')
+torch.save(model.state_dict(), f'model_lambda{LAMBDA:g}_{COST_MAP}_seed{SEED}.pth')
 
 r = evaluate(model, test_loader)
 
