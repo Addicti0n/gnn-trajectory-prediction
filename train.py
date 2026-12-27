@@ -4,15 +4,19 @@ from model import TrajectoryPredictor
 from loss import laplacian_mdn_loss
 from evaluate import evaluate
 from map_utils import offroad_penalty_weighted
-from torch_geometric.loader import DataLoader 
+from torch_geometric.loader import DataLoader
 
 
 EPOCHS = 40
 LAMBDA = 5.0  #0.0       # βαρος off-road penalty
 GOAL_W = 1.0        # βαρος goal auxiliary loss
 CLIP_M = 5.0 # SDF ceiling (meters)
+COST_MAP = "combo"        # binary, sdf, combo (binary+sdf)
 METERS_PER_PX = MAP_SIZE_M/200
 BATCH_SIZE = 64
+
+if COST_MAP not in ("combo", "binary", "sdf"):
+    raise ValueError(f"Unknown COST_MAP: {COST_MAP}")
 
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 print(f'Device: {DEVICE}')
@@ -53,9 +57,17 @@ for epoch in range(EPOCHS):
         future = batch.y     # [B, 12, 2]
         mask   = batch.y_mask      # [B, 12]
         mdn = laplacian_mdn_loss(means, scales, weights, future, mask)   
-       
-        cost_map = (batch.sdf_map.float() / 255 + batch.penalty_map.float()) / 2     # [B, 200, 200]
-        offroad = offroad_penalty_weighted(means * POS_SCALE, weights ,mask, cost_map, MAP_SIZE_M)
+
+        if COST_MAP == "sdf":
+            cost_map = batch.sdf_map.float() / 255
+        elif COST_MAP == "combo":
+            cost_map = (batch.sdf_map.float() / 255 + batch.penalty_map.float()) / 2     # [B, 200, 200]
+        elif COST_MAP == "binary":
+            cost_map = batch.penalty_map.float()
+        else:
+            raise ValueError(f"Unknown COST_MAP: {COST_MAP} (use binary, sdf or combo)")
+
+        offroad = offroad_penalty_weighted(means * POS_SCALE, weights, mask, cost_map, MAP_SIZE_M)
         valid = mask[:, -1] == 1
         if valid.any():
             gt_end = future[valid, -1, :]
