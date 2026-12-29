@@ -1,11 +1,16 @@
-"""Summarize the ablation: parse the TEST block of every log -> mean ± std per experiment."""
+"""Summarize a set of runs: parse the final VAL/TEST block of every log -> mean ± std per experiment.
+
+usage: python summarize_ablation.py runs/sweep/logs
+       python summarize_ablation.py runs/ablation/logs
+"""
+import argparse
 import glob
 import os
+import re
 import statistics
 
-LOG_DIR = 'logs'
-EXPERIMENTS = ['lambda0_combo', 'lambda5_binary', 'lambda5_sdf', 'lambda5_combo']
 METRICS = ['minADE_1', 'minADE_5', 'minADE_10', 'minFDE_5', 'MR_5', 'offroad']
+MAP_ORDER = ['binary', 'sdf', 'combo']
 
 
 # --- 4a: one log -> dict of floats ---
@@ -34,25 +39,33 @@ def group_runs(log_dir):
         experiment = name.rsplit('_seed', 1)[0]               # 'lambda5_sdf'
         results = parse_log(path)
         if 'offroad' not in results:                          # run crashed / unfinished
-            print(f'WARNING: no TEST block in {path}, skipped')
+            print(f'WARNING: no final results in {path}, skipped')
             continue
         groups.setdefault(experiment, []).append(results)
     return groups
 
 
+def sort_key(experiment):
+    """'lambda20_combo' -> (20.0, 2): sort by lambda number, then by map."""
+    lam, cost_map = re.match(r'lambda([\d.]+)_(\w+)', experiment).groups()
+    return float(lam), MAP_ORDER.index(cost_map)
+
+
 # --- 4c: mean ± std table ---
 def print_table(groups):
     print(f"{'experiment':<16}" + ''.join(f'{m:>15}' for m in METRICS) + '    n')
-    for exp in EXPERIMENTS:
-        runs = groups.get(exp, [])
+    for exp in sorted(groups, key=sort_key):
+        runs = groups[exp]
         row = f'{exp:<16}'
         for m in METRICS:
             values = [r[m] for r in runs]
             mean = statistics.mean(values)
-            std = statistics.stdev(values)                    # sample std (n-1)
+            std = statistics.stdev(values) if len(values) > 1 else 0.0   # sample std (n-1)
             row += f'{mean:>9.2f} ±{std:>4.2f}'
         print(row + f'{len(runs):>5}')
 
 
 if __name__ == '__main__':
-    print_table(group_runs(LOG_DIR))
+    parser = argparse.ArgumentParser()
+    parser.add_argument('log_dir', nargs='?', default='logs')
+    print_table(group_runs(parser.parse_args().log_dir))

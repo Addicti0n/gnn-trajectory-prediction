@@ -1,4 +1,5 @@
 import argparse
+import os
 import torch
 from data_builder import POS_SCALE, MAP_SIZE_M, to_pyg
 from model import TrajectoryPredictor
@@ -12,6 +13,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--lam', type=float, default=5.0)
 parser.add_argument('--cost_map', type=str, default='combo', choices=['sdf', 'binary', 'combo'])
 parser.add_argument('--seed', type=int, default=0)
+parser.add_argument('--eval_split', type=str, default='test', choices=['val', 'test'])
+parser.add_argument('--out_dir', type=str, default='.')
 args = parser.parse_args()
 
 EPOCHS = 64
@@ -21,7 +24,9 @@ CLIP_M = 5.0                   # SDF ceiling (meters)
 COST_MAP = args.cost_map       # binary, sdf, combo (binary+sdf)
 METERS_PER_PX = MAP_SIZE_M/200
 BATCH_SIZE = 64
-SEED = args.seed
+SEED = args.seed                # random seed (0, 1, 2, ...)
+EVAL_SPLIT = args.eval_split   # final evaluation: 'val' (tuning) or 'test' (final results)
+OUT_DIR = args.out_dir         # folder where the model is saved
 
 torch.manual_seed(SEED)
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -29,6 +34,8 @@ print(f'Device: {DEVICE}')
 print(f'LAMBDA: {LAMBDA}')
 print(f'COST_MAP: {COST_MAP}')
 print(f'SEED: {SEED}')
+print(f'EVAL_SPLIT: {EVAL_SPLIT}')
+print(f'OUT_DIR: {OUT_DIR}')
 
 
 train_set = torch.load('dataset_train.pt', weights_only=False)
@@ -99,16 +106,19 @@ for epoch in range(EPOCHS):
 
     r = evaluate(model, val_loader)
 
-
-
     print(f"epoch {epoch}: loss={avg:.2f} | ADE={r['minADE_5']:.2f}m | FDE={r['minFDE_5']:.2f}m | "
           f"MR={r['MR_5']*100:.0f}% | off={r['offroad']*100:.0f}% | lr={lr:.6f}")
-# --- Τελικη αξιολογηση στο TEST (μια φορα!) ---
-torch.save(model.state_dict(), f'model_lambda{LAMBDA:g}_{COST_MAP}_seed{SEED}.pth')
 
-r = evaluate(model, test_loader)
+os.makedirs(OUT_DIR, exist_ok=True)
+torch.save(model.state_dict(), os.path.join(OUT_DIR, f'model_lambda{LAMBDA:g}_{COST_MAP}_seed{SEED}.pth'))
 
-print("--- TEST (unbiased) ---")
+# --- Τελικη αξιολογηση: VAL για tuning, TEST μονο για τα τελικα αποτελεσματα (μια φορα!) ---
+if EVAL_SPLIT == 'val':
+    r = evaluate(model, val_loader)
+    print("--- VAL (tuning) ---")
+else:
+    r = evaluate(model, test_loader)
+    print("--- TEST (unbiased) ---")
 print(f"minADE  k1={r['minADE_1']:.2f}m  k5={r['minADE_5']:.2f}m  k10={r['minADE_10']:.2f}m")
 print(f"minFDE  k1={r['minFDE_1']:.2f}m  k5={r['minFDE_5']:.2f}m  k10={r['minFDE_10']:.2f}m")
 
