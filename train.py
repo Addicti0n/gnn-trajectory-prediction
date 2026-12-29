@@ -14,7 +14,7 @@ parser.add_argument('--cost_map', type=str, default='combo', choices=['sdf', 'bi
 parser.add_argument('--seed', type=int, default=0)
 args = parser.parse_args()
 
-EPOCHS = 40
+EPOCHS = 64
 LAMBDA = args.lam              # βαρος off-road penalty
 GOAL_W = 1.0                   # βαρος goal auxiliary loss
 CLIP_M = 5.0                   # SDF ceiling (meters)
@@ -47,7 +47,7 @@ test_loader = DataLoader(test_data, batch_size=BATCH_SIZE, shuffle=False)
 model = TrajectoryPredictor().to(DEVICE)
 
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-
+scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=EPOCHS)
 
 
 for epoch in range(EPOCHS):
@@ -93,13 +93,16 @@ for epoch in range(EPOCHS):
         total_loss += loss.item()
 
     avg = total_loss / len(train_loader)
+
+    lr = scheduler.get_last_lr()[0]
+    scheduler.step()
+
     r = evaluate(model, val_loader)
 
 
 
     print(f"epoch {epoch}: loss={avg:.2f} | ADE={r['minADE_5']:.2f}m | FDE={r['minFDE_5']:.2f}m | "
-          f"MR={r['MR_5']*100:.0f}% | off={r['offroad']*100:.0f}%")
-
+          f"MR={r['MR_5']*100:.0f}% | off={r['offroad']*100:.0f}% | lr={lr:.6f}")
 # --- Τελικη αξιολογηση στο TEST (μια φορα!) ---
 torch.save(model.state_dict(), f'model_lambda{LAMBDA:g}_{COST_MAP}_seed{SEED}.pth')
 
