@@ -7,16 +7,16 @@ import sys
 PLANS = {
     # lambda sweep: choose lambda on VAL only (rule: lowest off-road with minADE_5 <= +5% vs lambda=0)
     'sweep': {
-        'configs': [(0.0, 'combo'), (5.0, 'combo'), (20.0, 'combo'), (50.0, 'combo'), (100.0, 'combo')],
+        'configs': [(0.0, 'combo'), (5.0, 'combo'), (20.0, 'combo'), (50.0, 'combo'), (100.0, 'combo'), (200.0, 'combo'), (500.0, 'combo')],
         'seeds': [0, 1],
         'eval_split': 'val',
     },
     # final ablation: one row of the thesis table per config, reported on TEST
     'ablation': {
         'configs': [(0.0, 'combo'),     # no map loss (map is ignored when lambda = 0)
-                    (5.0, 'binary'),
-                    (5.0, 'sdf'),
-                    (5.0, 'combo')],
+                    (100.0, 'binary'),
+                    (100.0, 'sdf'),
+                    (100.0, 'combo')],
         'seeds': [0, 1, 2],
         'eval_split': 'test',
     },
